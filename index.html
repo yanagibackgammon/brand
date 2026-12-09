@@ -9,6 +9,7 @@
 :root{font-family:system-ui,-apple-system,"Segoe UI","Noto Sans JP",sans-serif;color:#222;background:#fff;--green:#4d966b;--dark:#16434f;--line:#d8d8d8}
 *{box-sizing:border-box}body{margin:0}header{min-height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:12px 24px;gap:12px}h1{font-size:20px;margin:0;font-weight:700}header a{color:var(--dark);text-decoration:none;font-size:13px}main{max-width:1200px;margin:auto;padding:24px;display:grid;gap:24px}.assets{display:grid;grid-template-columns:1fr 2fr;gap:24px}.asset{min-width:0;display:flex;flex-direction:column;gap:12px}.asset-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h2{font-size:17px;margin:0;font-weight:700}.size{font-size:13px;color:#666;font-variant-numeric:tabular-nums}.preview{display:grid;place-items:center;background:#f0f0f0;padding:20px;min-height:320px;flex:1}.preview svg{display:block;width:100%;height:auto;max-height:360px}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.actions button{font:inherit;font-size:14px;min-height:38px;padding:7px 14px;border:1px solid var(--line);border-radius:6px;cursor:pointer;background:#fff;color:#222;white-space:nowrap}.actions button[data-format="png"]{background:var(--dark);border-color:var(--dark);color:#fff}.actions button:hover{filter:brightness(.94)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:3px}.colors{border-top:1px solid var(--line);padding-top:20px;display:grid;gap:12px}.swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.swatch{border:1px solid var(--line);border-radius:6px;padding:0;overflow:hidden;cursor:pointer;background:white;font:inherit;text-align:left}.sample{display:block;height:48px}.color-label{padding:8px;display:block;font-size:12px}.color-label strong{display:block;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}.status{min-height:20px;color:#555;font-size:13px;margin:0}.note{font-size:12px;color:#666;margin:0}
 @media(max-width:760px){header{padding:12px 16px}main{padding:16px}.assets{grid-template-columns:1fr;gap:28px}.preview{min-height:0;padding:16px}.preview svg{max-height:320px}.swatches{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.size-controls{display:flex;align-items:flex-end;gap:8px 12px;flex-wrap:wrap}.size-controls label{display:grid;gap:4px;font-size:12px;color:#555}.size-controls input[type=number],.size-controls select{font:inherit;font-size:14px;height:38px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:white;color:#222}.size-controls input[type=number]{width:95px;max-width:100%}.size-controls .ratio-lock{display:flex;align-items:center;gap:5px;min-height:38px;color:#222;font-size:13px}.ratio-lock input{accent-color:var(--dark)}.size-controls :focus-visible{outline:2px solid var(--green);outline-offset:2px}.size-controls [aria-invalid=true]{border-color:#b42318}.preview svg{max-height:none;max-width:100%;height:auto}.size-note{font-size:12px;color:#666;min-height:18px;margin:0}.size-note.error{color:#b42318}.actions button:disabled{cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -28,8 +29,11 @@ const definitions=[
 ];
 const NS='http://www.w3.org/2000/svg';
 function el(tag,attrs={}){const node=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;}
-function createArtwork(d){
- const svg=el('svg',{width:d.width,height:d.height,viewBox:'0 0 '+d.width+' '+d.height,role:'img','aria-label':d.label});
+const MAX_DIMENSION=8192, MAX_PIXELS=40000000;
+function validDimension(n){return Number.isInteger(n)&&n>=1&&n<=MAX_DIMENSION;}
+function validateSize(w,h){return validDimension(w)&&validDimension(h)&&w*h<=MAX_PIXELS;}
+function createArtwork(d,w=d.width,h=d.height){
+ const svg=el('svg',{width:w,height:h,preserveAspectRatio:'none',viewBox:'0 0 '+d.width+' '+d.height,role:'img','aria-label':d.label});
  svg.append(el('rect',{width:d.width,height:d.height,fill:colors.base}));
  const point=(x,topInset,fill)=>svg.append(el('polygon',{points:[[x+topInset,0],[x,d.height],[x+320,d.height],[x+320-topInset,0]].map(p=>p.join(',')).join(' '),fill}));
  const disk=(cx,cy,fill)=>svg.append(el('circle',{cx,cy,r:160,fill}));
@@ -44,19 +48,20 @@ function createArtwork(d){
 }
 const status=document.getElementById('status');
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-async function output(d,format,button){
+async function output(d,format,button,w,h){
+ if(!validateSize(w,h)){status.textContent="出力サイズを確認してください。";return;}
  button.disabled=true;status.textContent='';
  let url;
  try{
-  const svg=createArtwork(d);svg.removeAttribute('role');svg.removeAttribute('aria-label');
+  const svg=createArtwork(d,w,h);svg.removeAttribute('role');svg.removeAttribute('aria-label');
   const source=new XMLSerializer().serializeToString(svg);
   const vector=new Blob([source],{type:'image/svg+xml;charset=utf-8'});
-  const name=d.name+'.'+format;
+  const name=d.name+(w===d.width&&h===d.height?'':'_'+w+'x'+h)+'.'+format;
   if(format==='svg'){download(vector,name);}
   else{
    url=URL.createObjectURL(vector);
    const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('画像を生成できませんでした。'));img.src=url;});
-   const canvas=document.createElement('canvas');canvas.width=d.width;canvas.height=d.height;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('画像処理に対応していません。');ctx.drawImage(img,0,0,d.width,d.height);
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('画像処理に対応していません。');ctx.drawImage(img,0,0,w,h);
    const mime='image/'+format;
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,1));
    if(!blob||blob.type!==mime)throw new Error('このブラウザは'+format.toUpperCase()+'出力に対応していません。');
@@ -69,15 +74,72 @@ async function output(d,format,button){
 for(const d of definitions){
  const section=document.createElement('section');section.className='asset';
  const head=document.createElement('div');head.className='asset-head';
- const h=document.createElement('h2');h.textContent=d.label;
- const size=document.createElement('span');size.className='size';size.textContent=d.width+' × '+d.height+' px';
- head.append(h,size);
- const preview=document.createElement('div');preview.className='preview';preview.append(createArtwork(d));
- const actions=document.createElement('div');actions.className='actions';
- for(const format of ['png','webp','svg']){
-  const b=document.createElement('button');b.type='button';b.dataset.format=format;b.textContent=format.toUpperCase()+'出力';b.addEventListener('click',()=>output(d,format,b));actions.append(b);
+ const title=document.createElement('h2');title.textContent=d.label;
+ const size=document.createElement('span');size.className='size';
+ head.append(title,size);
+ const preview=document.createElement('div');preview.className='preview';
+ const controls=document.createElement('div');controls.className='size-controls';
+ const ratio=d.width/d.height;
+ const presets=d.id==='icon'?[[256,256],[512,512],[640,640],[1024,1024],[2048,2048]]:[[1280,720],[1920,1080],[2560,1440],[3840,2160],[7680,4320]];
+ function field(label,type){
+  const wrap=document.createElement('label');wrap.append(document.createTextNode(label));
+  const input=document.createElement(type);wrap.append(input);controls.append(wrap);return input;
  }
- section.append(head,preview,actions);document.getElementById('assets').append(section);
+ const preset=field('プリセット','select');
+ const custom=document.createElement('option');custom.value='custom';custom.textContent='カスタム';preset.append(custom);
+ for(const [w,h] of presets){
+  const opt=document.createElement('option');opt.value=w+'x'+h;opt.textContent=w+' × '+h;preset.append(opt);
+ }
+ function dimension(label,value){
+  const input=field(label,'input');input.type='number';input.min='1';input.max=String(MAX_DIMENSION);input.step='1';input.value=String(value);input.inputMode='numeric';return input;
+ }
+ const width=dimension('幅（px）',d.width),height=dimension('高さ（px）',d.height);
+ const lockLabel=document.createElement('label');lockLabel.className='ratio-lock';
+ const lock=document.createElement('input');lock.type='checkbox';lock.checked=true;lockLabel.append(lock,document.createTextNode('比率固定'));controls.append(lockLabel);
+ const note=document.createElement('p');note.className='size-note';note.setAttribute('aria-live','polite');
+ const actions=document.createElement('div');actions.className='actions';
+ const buttons=[];
+ let busy=false;
+ function refresh(){
+  const w=width.valueAsNumber,h=height.valueAsNumber;
+  const valid=validateSize(w,h);
+  width.setAttribute('aria-invalid',String(!validDimension(w)));
+  height.setAttribute('aria-invalid',String(!validDimension(h)));
+  for(const b of buttons)b.disabled=!valid||busy;
+  preset.value=presets.some(([pw,ph])=>pw===w&&ph===h)?w+'x'+h:'custom';
+  note.classList.toggle('error',!valid);
+  if(!valid){note.textContent='1～8192px、合計4000万画素以内の整数を入力してください。';return;}
+  size.textContent=w+' × '+h+' px';
+  const svg=createArtwork(d,w,h);
+  svg.style.width='min(100%, '+(360*w/h)+'px)';
+  preview.replaceChildren(svg);
+  note.textContent=!lock.checked&&Math.abs(w/h-ratio)>0.0001?'比率固定を解除すると、図形も指定サイズに合わせて伸縮します。':'';
+ }
+ function sync(from){
+  if(lock.checked){
+   const value=from.valueAsNumber;
+   if(validDimension(value)){
+    if(from===width)height.value=String(Math.max(1,Math.round(value/ratio)));
+    else width.value=String(Math.max(1,Math.round(value*ratio)));
+   }
+  }
+  refresh();
+ }
+ width.addEventListener('input',()=>sync(width));height.addEventListener('input',()=>sync(height));
+ lock.addEventListener('change',()=>sync(width));
+ preset.addEventListener('change',()=>{
+  if(preset.value==='custom'){width.focus();return;}
+  const [w,h]=preset.value.split('x').map(Number);width.value=String(w);height.value=String(h);refresh();
+ });
+ for(const format of ['png','webp','svg']){
+  const b=document.createElement('button');b.type='button';b.dataset.format=format;b.textContent=format.toUpperCase()+'出力';
+  b.addEventListener('click',async()=>{
+   const w=width.valueAsNumber,h=height.valueAsNumber;if(busy||!validateSize(w,h))return;
+   busy=true;refresh();try{await output(d,format,b,w,h);}finally{busy=false;refresh();}
+  });
+  buttons.push(b);actions.append(b);
+ }
+ section.append(head,preview,controls,note,actions);document.getElementById('assets').append(section);refresh();
 }
 for(const [label,hex] of [['背景',colors.base],['ポイント（濃）',colors.darkPoint],['ポイント（淡）',colors.lightPoint],['チェッカー（濃）',colors.dark],['チェッカー（淡）',colors.light]]){
  const b=document.createElement('button');b.type='button';b.className='swatch';b.setAttribute('aria-label',label+' '+hex+' をコピー');
