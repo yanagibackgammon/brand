@@ -29,7 +29,7 @@ const definitions=[
 const NS='http://www.w3.org/2000/svg';
 function el(tag,attrs={}){const node=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;}
 function createArtwork(d){
- const svg=el('svg',{xmlns:NS,width:d.width,height:d.height,viewBox:'0 0 '+d.width+' '+d.height,role:'img','aria-label':d.label});
+ const svg=el('svg',{width:d.width,height:d.height,viewBox:'0 0 '+d.width+' '+d.height,role:'img','aria-label':d.label});
  svg.append(el('rect',{width:d.width,height:d.height,fill:colors.base}));
  const point=(x,topInset,fill)=>svg.append(el('polygon',{points:[[x+topInset,0],[x,d.height],[x+320,d.height],[x+320-topInset,0]].map(p=>p.join(',')).join(' '),fill}));
  const disk=(cx,cy,fill)=>svg.append(el('circle',{cx,cy,r:160,fill}));
